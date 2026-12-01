@@ -16,6 +16,7 @@
 #include "Widgets/ComboBox.hpp"
 #include "Widgets/RadioBox.hpp"
 #include "Widgets/TextInput.hpp"
+#include "RemoteAPI/RemoteAPIConfig.hpp"
 #include <wx/listimpl.cpp>
 #include <wx/display.h>
 #include <map>
@@ -1096,12 +1097,14 @@ void PreferencesDialog::create()
     m_sizer_body->Add(m_top_line, 0, wxEXPAND, 0);
 
     auto general_page = create_general_page();
+    auto remote_api_page = create_remote_api_page();
 #if !BBL_RELEASE_TO_PUBLIC
     auto debug_page   = create_debug_page();
 #endif
 
     m_sizer_body->Add(0, 0, 0, wxTOP, FromDIP(28));
     m_sizer_body->Add(general_page, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(38));
+    m_sizer_body->Add(remote_api_page, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(38));
 #if !BBL_RELEASE_TO_PUBLIC
     m_sizer_body->Add(debug_page, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(38));
 #endif
@@ -1457,6 +1460,122 @@ wxWindow* PreferencesDialog::create_general_page()
 
     sizer_page->Add(title_user_experience, 0, wxTOP, FromDIP(20));
     sizer_page->Add(item_priv_policy, 0, wxTOP, FromDIP(3));
+
+    page->SetSizer(sizer_page);
+    page->Layout();
+    sizer_page->Fit(page);
+    return page;
+}
+
+// Remote API (MCP): lets an AI assistant read/change settings and slice through the
+// HTTP API served by RemoteAPIServer. Everything here just persists AppConfig; the
+// server itself is (re)started when the dialog closes - see GUI_App::open_preferences.
+wxWindow *PreferencesDialog::create_remote_api_page()
+{
+    auto        page        = new wxWindow(m_scrolledWindow, wxID_ANY);
+    wxBoxSizer *sizer_page  = new wxBoxSizer(wxVERTICAL);
+
+    auto title_remote_api = create_item_title(_L("Remote API (MCP)"), page,
+        _L("Let an AI assistant read and change settings and start slices through the "
+           "orcaslicer-mcp connector. Off by default."));
+
+    auto item_enable = create_item_checkbox(_L("Enable Remote API"), page,
+        _L("Allow external tools (e.g. AI agents via MCP) to read and change slicer "
+           "settings and trigger slicing on this machine."), 50, "remote_api_enabled");
+
+    auto item_lan = create_item_checkbox(_L("Allow LAN access"), page,
+        _L("Off: only this computer (127.0.0.1). On: other devices on your local network "
+           "can control this slicer with the token below."), 50, "remote_api_bind_lan");
+
+    auto item_notify = create_item_checkbox(_L("Notify on API changes"), page,
+        _L("Show a notification when an external tool changes settings, loads or edits "
+           "objects, or switches presets. Slicing and arrange/orient use OrcaSlicer's own "
+           "feedback."), 50, "remote_api_notify");
+
+    // Read by RemoteAPIController on every write. Absent = off.
+    auto item_sensitive = create_item_checkbox(_L("Allow script, G-code and connection edits"), page,
+        _L("Off (recommended): the API cannot change post-processing scripts, custom G-code, "
+           "the printer connection and its credentials, the printer model or the output "
+           "filename format. These can run commands on this computer or the printer, and an "
+           "AI agent can be steered by text it reads, so change them here in OrcaSlicer "
+           "instead. Writing back a value that is already set is always allowed."), 50,
+        "remote_api_allow_sensitive");
+
+    // Read by RemoteAPIController on every project-file call. Absent = off.
+    auto item_file_changes = create_item_checkbox(_L("Allow deleting and replacing project files"), page,
+        _L("Off (recommended): the API can save, open and rename project files, but cannot "
+           "delete a .3mf file or save or move a project over one that already exists. A "
+           "deleted file does not go to the trash."), 50, "remote_api_allow_file_changes");
+
+    sizer_page->Add(title_remote_api, 0, wxTOP, 26);
+    sizer_page->Add(item_enable, 0, wxTOP, 6);
+    sizer_page->Add(item_lan, 0, wxTOP, 6);
+    sizer_page->Add(item_notify, 0, wxTOP, 6);
+    sizer_page->Add(item_sensitive, 0, wxTOP, 6);
+    sizer_page->Add(item_file_changes, 0, wxTOP, 6);
+
+    // Port row (bespoke): load with a sane default and only ever persist a valid
+    // 1-65535 value. The stock create_item_input() writes the raw text back on every
+    // Enter/focus-loss with no empty/range guard and shows a blank when the key is
+    // absent, so opening this page and closing it would clobber the port.
+    auto port_display = [this]() -> wxString {
+        try {
+            int p = std::stoi(app_config->get("remote_api_port"));
+            if (p >= 1 && p <= 65535) return wxString::Format("%d", p);
+        } catch (...) {}
+        return wxT("13130");
+    };
+
+    wxBoxSizer *port_sizer = new wxBoxSizer(wxHORIZONTAL);
+    auto port_title = new wxStaticText(page, wxID_ANY, _L("Port"), wxDefaultPosition, DESIGN_TITLE_SIZE, wxST_NO_AUTORESIZE);
+    port_title->SetForegroundColour(DESIGN_GRAY900_COLOR);
+    port_title->SetFont(::Label::Body_13);
+    port_title->SetToolTip(_L("TCP port for the Remote API (default 13130)"));
+
+    auto port_input = new ::TextInput(page, wxEmptyString, wxEmptyString, wxEmptyString, wxDefaultPosition, DESIGN_INPUT_SIZE, wxTE_PROCESS_ENTER);
+    port_input->GetTextCtrl()->SetValidator(wxTextValidator(wxFILTER_DIGITS));
+    port_input->GetTextCtrl()->SetValue(port_display());
+
+    auto commit_port = [this, port_input, port_display]() {
+        long p = 0;
+        if (port_input->GetTextCtrl()->GetValue().ToLong(&p) && p >= 1 && p <= 65535)
+            app_config->set("remote_api_port", std::to_string((int) p));
+        else
+            port_input->GetTextCtrl()->SetValue(port_display()); // revert; never clobber with blank/garbage
+    };
+    port_input->GetTextCtrl()->Bind(wxEVT_TEXT_ENTER, [commit_port](wxCommandEvent &e) { commit_port(); e.Skip(); });
+    port_input->GetTextCtrl()->Bind(wxEVT_KILL_FOCUS, [commit_port](wxFocusEvent &e) { commit_port(); e.Skip(); });
+
+    port_sizer->Add(0, 0, 0, wxLEFT, 50);
+    port_sizer->Add(port_title, 0, wxALIGN_CENTER_VERTICAL);
+    port_sizer->Add(port_input, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(5));
+    sizer_page->Add(port_sizer, 0, wxTOP, 6);
+
+    // Token row: read-only display + regenerate.
+    wxBoxSizer *token_sizer = new wxBoxSizer(wxHORIZONTAL);
+    token_sizer->Add(0, 0, 0, wxLEFT, 50);
+
+    auto token_label = new wxStaticText(page, wxID_ANY, _L("API token"), wxDefaultPosition, DESIGN_TITLE_SIZE, wxST_NO_AUTORESIZE);
+    token_label->SetForegroundColour(DESIGN_GRAY900_COLOR);
+    token_label->SetFont(::Label::Body_13);
+
+    auto token_value = new wxTextCtrl(page, wxID_ANY, wxString(app_config->get("remote_api_token")),
+                                      wxDefaultPosition, wxSize(FromDIP(200), -1), wxTE_READONLY);
+    auto token_btn = new wxButton(page, wxID_ANY, _L("Regenerate"), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    token_btn->Bind(wxEVT_BUTTON, [this, token_value](wxCommandEvent &) {
+        auto tok = Slic3r::GUI::RemoteAPI::Config::generate_token();
+        app_config->set("remote_api_token", tok);
+        app_config->save();
+        token_value->SetValue(wxString(tok));
+        // Restart so a running server picks up the new token immediately.
+        wxGetApp().stop_remote_api();
+        wxGetApp().start_remote_api();
+    });
+
+    token_sizer->Add(token_label, 0, wxALIGN_CENTER_VERTICAL);
+    token_sizer->Add(token_value, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(5));
+    token_sizer->Add(token_btn, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(5));
+    sizer_page->Add(token_sizer, 0, wxEXPAND | wxTOP, 6);
 
     page->SetSizer(sizer_page);
     page->Layout();

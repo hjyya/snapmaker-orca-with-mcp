@@ -20,6 +20,10 @@
 #include "slic3r/GUI/HMS.hpp"
 #include "slic3r/GUI/Jobs/UpgradeNetworkJob.hpp"
 #include "slic3r/GUI/HttpServer.hpp"
+// RemoteAPI types stay out of this widely-included header (they pull in
+// Boost.Asio/Beast) via forward declaration; the full definitions are included in
+// GUI_App.cpp. This stops Asio/Beast from being parsed by every GUI TU.
+namespace Slic3r { namespace GUI { namespace RemoteAPI { class Server; class Controller; } } }
 #include "../Utils/PrintHost.hpp"
 #include "slic3r/GUI/SSWCP.hpp"
 #include "slic3r/GUI/PrinterWebView.hpp"
@@ -383,11 +387,13 @@ private:
 public:
     HttpServer       m_page_http_server;
     mutable std::shared_ptr<Gateway::GatewayService> m_gateway_service;
+    // Remote API (MCP): always constructed, start() deferred to start_remote_api().
+    std::unique_ptr<RemoteAPI::Server>     m_remote_api_server;
+    std::unique_ptr<RemoteAPI::Controller> m_remote_api_controller;
     
 private:
     bool             m_show_gcode_window{true};
     boost::thread    m_check_network_thread;
-
     std::shared_ptr<PrintHost> m_connected_host = nullptr;
     mutable std::mutex         m_cnt_hst_mtx;
     DynamicPrintConfig              m_host_config;
@@ -612,6 +618,10 @@ private:
     void            show_dialog(wxString msg);
     void            push_notification(wxString msg, wxString title = wxEmptyString, UserNotificationStyle style = UserNotificationStyle::UNS_NORMAL);
     void            reload_settings();
+    // Remote API (MCP). start_remote_api() is a no-op unless remote_api_enabled is set.
+    void            start_remote_api();
+    void            stop_remote_api();
+    RemoteAPI::Server &remote_api_server(); // defined in GUI_App.cpp (Server is only fwd-declared here)
     void            remove_user_presets();
     void            sync_preset(Preset* preset);
     void            start_sync_user_preset(bool with_progress_dlg = false);

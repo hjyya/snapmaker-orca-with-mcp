@@ -1,3 +1,8 @@
+// Boost.Asio-based RemoteAPI headers included BEFORE GUI_App.hpp (which pulls in
+// wx/windows.h) to preserve asio-before-windows.h ordering, and to supply the full
+// RemoteAPI::Server/Controller definitions this TU needs (only fwd-declared in GUI_App.hpp).
+#include "RemoteAPI/RemoteAPIServer.hpp"
+#include "RemoteAPI/RemoteAPIController.hpp"
 #include "libslic3r/Technologies.hpp"
 #include "libslic3r/AllowlistManager.hpp"
 #include "libslic3r/FilamentHotBedNozzleRules.hpp"
@@ -1252,6 +1257,7 @@ void GUI_App::post_init()
            }
         }
     }
+    this->start_remote_api();
     BOOST_LOG_TRIVIAL(info) << "finished post_init";
 //BBS: remove the single instance currently
 #ifdef _WIN32
@@ -1281,6 +1287,10 @@ GUI_App::GUI_App()
 	, m_other_instance_message_handler(std::make_unique<OtherInstanceMessageHandler>())
 {
     StartupProfiler profiler("GUI_App::GUI_App");
+    // Owns the Remote API server for the app lifetime (unique_ptr since the type is
+    // only fwd-declared in the header). Always constructed; start() is deferred to
+    // start_remote_api() and only runs when the API is enabled.
+    m_remote_api_server = std::make_unique<RemoteAPI::Server>();
 
 	//app config initializes early becasuse it is used in instance checking in Snapmaker_Orca.cpp
     this->init_app_config();
@@ -1317,6 +1327,8 @@ void GUI_App::shutdown(bool isRecreate)
 	if (m_removable_drive_manager) {
 		removable_drive_manager()->shutdown();
 	}
+    // Remote API: the server outlives a GUI recreate, so only stop on a real shutdown.
+    if (!m_is_recreating_gui) stop_remote_api();
 
     // destroy login dialog
     if (login_dlg != nullptr) {
@@ -3912,6 +3924,12 @@ void GUI_App::recreate_GUI(const wxString &msg_name)
 
     update_publish_status();
 
+    // Rebind the Remote API's slice-event subscriptions onto the freshly built plater
+    // (the old plater's Bind()s died with it). No-op if the API is off or already bound
+    // to this plater. The server keeps running across a recreate (shutdown() skips stop
+    // when m_is_recreating_gui), so WS clients are preserved.
+    if (m_remote_api_controller) m_remote_api_controller->bind_plater_events();
+
     m_is_recreating_gui = false;
 
     // Reload native views after the main frame has been recreated.
@@ -5440,6 +5458,36 @@ std::string GUI_App::format_IP(const std::string& ip)
     return format_ip;
 }
 
+// ---- Remote API (MCP) -------------------------------------------------------
+// The HTTP server and the handler that turns a request into a response. Both are
+// created/started on the GUI thread; the server's io thread only ever calls back
+// through m_remote_api_controller->dispatch(), which marshals to the GUI thread.
+
+RemoteAPI::Server &GUI_App::remote_api_server() { return *m_remote_api_server; }
+
+void GUI_App::start_remote_api()
+{
+    auto cfg = RemoteAPI::Config::load();
+    if (!cfg.enabled) return;
+    if (!m_remote_api_controller)
+        m_remote_api_controller = std::make_unique<RemoteAPI::Controller>();
+    m_remote_api_controller->bind_plater_events();
+    m_remote_api_server->set_handler([this](const RemoteAPI::Request &req) {
+        return m_remote_api_controller->dispatch(req);
+    });
+    m_remote_api_server->start(cfg);
+    // Publish the address+token where orcaslicer-mcp looks for them (no-op if the port
+    // could not be bound: start() leaves running() false).
+    if (m_remote_api_server->running())
+        cfg.write_discovery();
+}
+
+void GUI_App::stop_remote_api()
+{
+    m_remote_api_server->stop();
+    RemoteAPI::Config::remove_discovery();
+}
+
 void GUI_App::show_dialog(wxString msg)
 {
     if (m_info_dialog_content.empty()) {
@@ -6674,6 +6722,10 @@ void GUI_App::open_preferences(size_t open_on_tab, const std::string& highlight_
         // so we put it into an inner scope
         PreferencesDialog dlg(mainframe, open_on_tab, highlight_option);
         dlg.ShowModal();
+        // Apply Remote API settings changed in the dialog. Cheap and idempotent even
+        // if nothing Remote-API-related changed.
+        stop_remote_api();
+        start_remote_api(); // no-op if remote_api_enabled is false
         GLCanvas3D* canvas = this->plater_->get_current_canvas3D();
         if (canvas)
             canvas->force_set_focus();

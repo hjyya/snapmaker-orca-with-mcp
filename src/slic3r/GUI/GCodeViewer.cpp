@@ -4129,6 +4129,18 @@ m_no_render_path = false;
 #endif // ENABLE_GCODE_VIEWER_STATISTICS
 }
 
+void GCodeViewer::render_toolpaths_with_camera(const Camera& camera)
+{
+    // Remote API: draw only the toolpaths, for an offscreen render.
+    // Snapmaker's path pipeline (PathRenderer) reads the plater's global camera
+    // internally instead of taking matrices, so the caller swaps that global camera
+    // for the duration of the call (see GLCanvas3D::render_gcode_thumbnail) and the
+    // path here is the same one the preview tab uses - minus the legend, sliders,
+    // ImGui and markers, which render_toolpaths() never drew.
+    (void) camera;
+    render_toolpaths();
+}
+
 void GCodeViewer::render_toolpaths()
 {
     // GPU path pipeline: the toolpaths are drawn from the de-geometrized
