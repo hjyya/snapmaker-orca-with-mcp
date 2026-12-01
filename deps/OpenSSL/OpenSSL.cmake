@@ -15,17 +15,33 @@ endif()
 if(WIN32)
     set(_conf_cmd perl Configure )
     set(_cross_comp_prefix_line "")
-    configure_file(
-        ${CMAKE_CURRENT_LIST_DIR}/build_windows.bat.in
-        ${CMAKE_CURRENT_BINARY_DIR}/build_windows.bat
-        @ONLY
-    )
-    configure_file(
-        ${CMAKE_CURRENT_LIST_DIR}/build_windows_clean.bat.in
-        ${CMAKE_CURRENT_BINARY_DIR}/build_windows_clean.bat
-        @ONLY
-    )
-    set(_make_cmd "${CMAKE_CURRENT_BINARY_DIR}/build_windows.bat")
+    if (CMAKE_GENERATOR MATCHES "^Visual Studio")
+        # The Visual Studio generator sets CMAKE_GENERATOR_INSTANCE, so the stock
+        # "wipe the environment, re-run vcvarsall, then nmake" wrapper templates work.
+        configure_file(
+            ${CMAKE_CURRENT_LIST_DIR}/build_windows.bat.in
+            ${CMAKE_CURRENT_BINARY_DIR}/build_windows.bat
+            @ONLY
+        )
+        configure_file(
+            ${CMAKE_CURRENT_LIST_DIR}/build_windows_clean.bat.in
+            ${CMAKE_CURRENT_BINARY_DIR}/build_windows_clean.bat
+            @ONLY
+        )
+        set(_make_cmd "${CMAKE_CURRENT_BINARY_DIR}/build_windows.bat")
+    else ()
+        # Single-config generators (Ninja, used here because the installed toolset
+        # is VS Build Tools 18 / "Visual Studio 2026", which no CMake 3.x generator
+        # understands) do not populate CMAKE_GENERATOR_INSTANCE, so the wrapper's
+        # "\VC\Auxiliary\Build\vcvarsall.bat" resolved to a non-existent path and the
+        # build died on "nmake is not recognized". The launching shell already
+        # provides the full MSVC environment (see toolchain/msvc_env.sh), so skip the
+        # wrapper and drive nmake directly. Do NOT synthesise CMAKE_GENERATOR_INSTANCE
+        # here: ExternalProject forwards that variable to every child configure, and
+        # Ninja rejects it ("does not support instance specification"), which would
+        # break FreeType/JPEG/CGAL/wxWidgets in turn.
+        set(_make_cmd nmake)
+    endif ()
     set(_install_cmd ${_make_cmd} install_sw)
 else()
     if(APPLE)

@@ -7510,7 +7510,7 @@ static void debug_output_thumbnail(const ThumbnailData& thumbnail_data)
 #endif // ENABLE_THUMBNAIL_GENERATOR_DEBUG_OUTPUT
 
 bool GLCanvas3D::render_plate_thumbnail(ThumbnailData& thumbnail_data, unsigned int w, unsigned int h,
-                                        Camera::ViewAngleType camera_view_angle_type, bool frame_object)
+                                        const std::string& camera_view_angle, bool frame_object)
 {
     // Remote API: offscreen render of the current plate. Unlike render_thumbnail()
     // (which frames the objects and deliberately skips the bed - see
@@ -7578,7 +7578,7 @@ bool GLCanvas3D::render_plate_thumbnail(ThumbnailData& thumbnail_data, unsigned 
         camera.set_type(Camera::EType::Ortho);
         camera.set_scene_box(scene_box);
         camera.set_viewport(0, 0, w, h);
-        camera.select_view(camera_view_angle_type);
+        camera.select_view(camera_view_angle);
         camera.zoom_to_box(zoom_box);
         // Projection takes the FULL scene box: apply_projection() only uses it for
         // the near/far planes (the ortho extents come from the zoom above), so the
@@ -7603,9 +7603,18 @@ bool GLCanvas3D::render_plate_thumbnail(ThumbnailData& thumbnail_data, unsigned 
         GLShaderProgram *shader = wxGetApp().get_shader("thumbnail");
         if (shader != nullptr) {
             ModelObjectPtrs &      model_objects   = wxGetApp().model().objects;
-            std::vector<ColorRGBA> extruder_colors = wxGetApp().plater()->get_extruders_colors();
+            // This fork has no Plater::get_extruders_colors(); decode the preset's
+            // colour strings the same way the gcode-preview path does.
+            std::vector<ColorRGBA> extruder_colors;
+            decode_colors(wxGetApp().plater()->get_extruder_colors_from_plater_config(), extruder_colors);
             shader->start_using();
-            shader->set_uniform("emission_factor", 0.1f);
+            // emission_factor 1.0, not the 0.1 render_thumbnail_internal() uses: that
+            // path first uploads the scene lights (light_intensity/light_direction)
+            // which we never do here, so the fragment shader sees intensity == 0 and
+            // 0.1 would render the models almost black. The shader computes
+            // intensity.y + rgb * (intensity.x + emission_factor), i.e. 1.0 = flat
+            // but correct filament colour.
+            shader->set_uniform("emission_factor", 1.0f);
             shader->set_uniform("ban_light", false);
             for (GLVolume *vol : m_volumes.volumes) {
                 if (vol == nullptr || vol->is_modifier || vol->is_wipe_tower)
@@ -7638,7 +7647,7 @@ bool GLCanvas3D::render_plate_thumbnail(ThumbnailData& thumbnail_data, unsigned 
 }
 
 bool GLCanvas3D::render_gcode_thumbnail(ThumbnailData& thumbnail_data, unsigned int w, unsigned int h,
-                                        Camera::ViewAngleType camera_view_angle_type, bool frame_object)
+                                        const std::string& camera_view_angle, bool frame_object)
 {
     // Remote API: offscreen render of the gcode preview (toolpaths incl. support).
     // FBO scaffold mirrors render_thumbnail_framebuffer(); camera setup mirrors
@@ -7710,7 +7719,7 @@ bool GLCanvas3D::render_gcode_thumbnail(ThumbnailData& thumbnail_data, unsigned 
         camera.set_type(Camera::EType::Ortho);
         camera.set_scene_box(scene_box);
         camera.set_viewport(0, 0, w, h);
-        camera.select_view(camera_view_angle_type);
+        camera.select_view(camera_view_angle);
         camera.zoom_to_box(zoom_box);
         camera.apply_projection(scene_box);
 

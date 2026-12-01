@@ -4,7 +4,11 @@
 #include "libslic3r/Preset.hpp"
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/PrintConfig.hpp"
-#include "libslic3r_version.h"
+// This fork does not generate libslic3r_version.h (upstream 2.5 does); the name,
+// key and version macros are hard-coded in common_func.hpp instead. It defines
+// SLIC3R_APP_NAME and Snapmaker_VERSION, which is what version.inc aliases to
+// SoftFever_VERSION, so /status reports the same "2.4.2" the About box shows.
+#include "common_func/common_func.hpp"
 #include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/GUI/PartPlate.hpp"
 #include "slic3r/GUI/Plater.hpp"
@@ -298,7 +302,7 @@ Response Controller::handle_status()
             {"app", SLIC3R_APP_NAME},
             // plates: how many there are and which one slice/gcode/render act on.
             {"plates", {{"count", plates.get_plate_count()}, {"current", plates.get_curr_plate_index()}}},
-            {"app_version", SoftFever_VERSION},
+            {"app_version", Snapmaker_VERSION},
             {"api_version", "1.0"},
             {"capabilities", {"status", "config", "slice", "events", "model", "preset", "gcode", "objects", "arrange", "orient", "object_config", "slice_breakdown", "plate_render", "sensitive_key_policy", "plates", "printer_slots", "project"}},
             {"sensitive_keys_allowed", sensitive_writes_allowed()},
@@ -708,7 +712,13 @@ Response Controller::handle_put_config(const std::string &body)
         // routing to the print preset exactly as it did before.
         DynamicPrintConfig     proj_new = bundle->project_config;
         std::set<std::string>  proj_keys;
-        const int              nozzles  = bundle->get_printer_extruder_count();
+        // PresetBundle has no get_printer_extruder_count() in this fork: the nozzle
+        // count lives in the printer preset's nozzle_diameter vector, which
+        // PresetBundle.hpp documents as the reference for the extruder count.
+        const int              nozzles  = [&bundle]() {
+            const auto *nd = bundle->printers.get_edited_preset().config.option<ConfigOptionFloats>("nozzle_diameter");
+            return nd == nullptr || nd->values.empty() ? 1 : int(nd->values.size());
+        }();
         const auto            *colours0 = bundle->project_config.option<ConfigOptionStrings>("filament_colour");
         const size_t           filaments_before = colours0 == nullptr ? 0 : colours0->values.size();
         const int              plate_idx = wxGetApp().plater()->get_partplate_list().get_curr_plate_index();
@@ -896,8 +906,10 @@ Response Controller::handle_put_config(const std::string &body)
                                         "curr_bed_type", std::to_string(int(bt)));
                 plater->on_bed_type_change(bt);
             }
-            if (touched_flush)
-                wxGetApp().sidebar().set_flushing_volume_warning(is_flush_config_modified());
+            // This fork has no Sidebar::set_flushing_volume_warning() (that is a 2.5
+            // addition); the "Flushing volumes" button state is refreshed by the
+            // plater->on_config_change() / plater->update() pair below instead.
+            (void) touched_flush;
 
             bundle->export_selections(*wxGetApp().app_config);
             // Once per request: it re-arms the auto-backup exporter.
@@ -1028,12 +1040,15 @@ static void current_plate_slice_stats(nlohmann::json &stats, nlohmann::json &war
             }
         };
         struct RoleAgg { double time_s = 0.0, max_flow = 0.0, sum_ft = 0.0; };
-        RoleAgg agg[erCount];
+        // erCount is a runtime value (ERCount), so this must not be a C array.
+        std::vector<RoleAgg> agg(erCount);
         for (const auto &mv : res->moves) {
             if (mv.type != EMoveType::Extrude) continue;
             int r = (int) mv.extrusion_role;
             if (r <= 0 || r >= erCount) continue;
-            double t = mv.time[0];
+            // MoveVertex::time is a plain float in this fork (2.5 turned it into an
+            // array indexed by extrusion phase).
+            double t = mv.time;
             double vr = mv.volumetric_rate(); // feedrate * mm3_per_mm
             agg[r].time_s += t;
             agg[r].sum_ft += vr * t;
@@ -1367,7 +1382,7 @@ Response Controller::handle_select_preset(const std::string &body)
         discard_if_dirty(bundle->filaments, "filament");
         discard_if_dirty(bundle->sla_materials, "sla_material");
         discard_if_dirty(bundle->printers, "printer");
-        bool ok = tab->select_preset(name, false, "", /*force_select=*/true, /*force_no_transfer=*/true);
+        bool ok = tab->select_preset(name, false, "", /*force_select=*/true);
         if (!ok) return {{"error", "select_cancelled"}};
         return {{"selected", name}, {"discarded_changes", discarded}};
     });
@@ -1732,13 +1747,12 @@ Response Controller::handle_plate_render(const std::string &target)
 
     std::string angle = qparam("angle");
     if (angle.empty()) angle = "iso";
-    static const std::map<std::string, Camera::ViewAngleType> angle_map = {
-        {"iso",    Camera::ViewAngleType::Iso},   {"top",  Camera::ViewAngleType::Top},
-        {"front",  Camera::ViewAngleType::Front}, {"left", Camera::ViewAngleType::Left},
-        {"right",  Camera::ViewAngleType::Right}, {"rear", Camera::ViewAngleType::Rear},
-        {"bottom", Camera::ViewAngleType::Bottom}};
-    auto ait = angle_map.find(angle);
-    if (ait == angle_map.end())
+    // Plain strings, not Camera::ViewAngleType: this fork's Camera only offers
+    // select_view(const std::string&). The names below are exactly the ones it
+    // understands, so the value is passed through unchanged.
+    static const std::set<std::string> allowed_angles = {
+        "iso", "top", "front", "left", "right", "rear", "bottom"};
+    if (allowed_angles.find(angle) == allowed_angles.end())
         return { 400, {{"error", "bad_param"}, {"param", "angle"},
                        {"allowed", nlohmann::json::array({"iso", "top", "front", "left", "right", "rear", "bottom"})}} };
 
@@ -1761,7 +1775,7 @@ Response Controller::handle_plate_render(const std::string &target)
     w = std::min(std::max(w, 64L), 2048L);
     h = std::min(std::max(h, 64L), 2048L);
 
-    const Camera::ViewAngleType va           = ait->second;
+    const std::string           va           = angle;
     const bool                  preview      = (view == "preview");
     const bool                  frame_object = frame.empty() ? preview : (frame == "object");
     // Filled on the GUI thread; run_on_ui blocks until the lambda completes, and
@@ -1783,7 +1797,9 @@ Response Controller::handle_plate_render(const std::string &target)
             // (Plater::priv::update: `if (is_preview_shown()) preview->reload_print()`),
             // so an API-driven slice leaves the GCodeViewer empty. Load it on demand.
             if (!canvas->render_gcode_thumbnail(data, (unsigned int)w, (unsigned int)h, va, frame_object)) {
-                plater->reload_print();
+                // Plater::reload_print() is 2.5-only; this fork exposes the same
+                // reset-then-reload through reload_gcode_preview().
+                plater->reload_gcode_preview();
                 if (!canvas->render_gcode_thumbnail(data, (unsigned int)w, (unsigned int)h, va, frame_object))
                     return {{"error", "render_failed"}, {"reason", "gcode preview render unavailable"}};
             }
@@ -2916,7 +2932,7 @@ Response Controller::handle_open_project(const std::string &body)
                 if (name.empty() || c.get_selected_preset_name() == name) return;
                 if (c.find_preset(name, false, true) == nullptr) return; // gone since; keep the project's
                 Tab *tab = wxGetApp().get_tab(type);
-                if (tab != nullptr && tab->select_preset(name, false, "", /*force_select=*/true, /*force_no_transfer=*/true))
+                if (tab != nullptr && tab->select_preset(name, false, "", /*force_select=*/true))
                     restored.push_back(group);
             };
             reselect(Preset::TYPE_PRINTER, bundle->printers, printer_before, "printer");

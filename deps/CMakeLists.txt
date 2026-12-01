@@ -135,8 +135,16 @@ function(Snapmaker_Orca_add_cmake_project projectname)
     set(_gen "")
     set(_build_j "-j${NPROC}")
     if (MSVC)
-        set(_gen CMAKE_GENERATOR "${DEP_MSVC_GEN}" CMAKE_GENERATOR_PLATFORM "${DEP_PLATFORM}")
-        set(_build_j "/m")
+        # Only pin the Visual Studio generator when the parent build is itself a VS
+        # generator. Under Ninja (single-config, e.g. VS Build Tools 2026 where no
+        # VS17 generator exists) the sub-projects inherit the parent generator, take
+        # the build type from _configs_line and get Ninja's job-count flag.
+        if (CMAKE_GENERATOR MATCHES "^Visual Studio")
+            set(_gen CMAKE_GENERATOR "${DEP_MSVC_GEN}" CMAKE_GENERATOR_PLATFORM "${DEP_PLATFORM}")
+            set(_build_j "/m")
+        else ()
+            set(_configs_line -DCMAKE_BUILD_TYPE:STRING=${CMAKE_BUILD_TYPE})
+        endif ()
     endif ()
 
 if (NOT IS_CROSS_COMPILE OR NOT APPLE)

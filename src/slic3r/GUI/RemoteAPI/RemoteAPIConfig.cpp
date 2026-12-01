@@ -8,7 +8,9 @@
 #include <openssl/rand.h>
 
 #include <boost/filesystem.hpp>
+#include <cstdlib>
 #include <fstream>
+#include <string>
 #include <nlohmann/json.hpp>
 
 #ifdef _WIN32
