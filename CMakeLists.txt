@@ -789,6 +789,19 @@ add_custom_target(gettext_po_to_mo
     WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
     COMMENT "Generate localization po files (binary) from mo files (texts)"
 )
+# msgfmt is not part of the MSVC toolchain and is usually not on PATH on Windows.
+# Without the .mo files the UI has no catalog to load, wxTranslations::Get()->GetAvailableTranslations()
+# returns nothing and the Language list in Preferences holds only English - the app then silently
+# stays English even with app.language set. The repo ships a gettext build under tools/, so use it.
+find_program(MSGFMT_EXECUTABLE NAMES msgfmt msgfmt.exe)
+if (NOT MSGFMT_EXECUTABLE AND EXISTS "${PROJECT_SOURCE_DIR}/tools/msgfmt.exe")
+    set(MSGFMT_EXECUTABLE "${PROJECT_SOURCE_DIR}/tools/msgfmt.exe")
+    message(STATUS "msgfmt: using the bundled ${MSGFMT_EXECUTABLE}")
+endif ()
+if (NOT MSGFMT_EXECUTABLE)
+    message(WARNING "msgfmt not found: 'ninja gettext_po_to_mo' will not run, "
+                    "and the app will only be available in English.")
+endif ()
 file(GLOB L10N_PO_FILES "${BBL_L18N_DIR}/*/Snapmaker_Orca*.po")
 foreach(po_file ${BBL_L10N_PO_FILES})
     GET_FILENAME_COMPONENT(SECOND_FOLDER_ABSOLUTE ${po_file} DIRECTORY)
@@ -796,8 +809,8 @@ foreach(po_file ${BBL_L10N_PO_FILES})
     SET(mo_file "${L10N_DIR}/${po_dir}/Snapmaker_Orca.mo")
     add_custom_command(
         TARGET gettext_po_to_mo PRE_BUILD
-        COMMAND msgfmt ARGS --check-format -o ${mo_file} ${po_file}
-        #COMMAND msgfmt ARGS --check-compatibility -o ${mo_file} ${po_file}
+        COMMAND ${MSGFMT_EXECUTABLE} ARGS --check-format -o ${mo_file} ${po_file}
+        #COMMAND ${MSGFMT_EXECUTABLE} ARGS --check-compatibility -o ${mo_file} ${po_file}
         DEPENDS ${po_file}
     )
 endforeach()
