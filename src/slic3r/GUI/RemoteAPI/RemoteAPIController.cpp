@@ -1009,8 +1009,10 @@ static void current_plate_slice_stats(nlohmann::json &stats, nlohmann::json &war
                                 {"code", "TOOLPATH_OUTSIDE"}});
 
         // F14: per-feature (extrusion-role) breakdown for the slice-analytics MCP.
-        // PrintEstimatedStatistics has no per-role TIME, so sum it per role from the
-        // moves (Normal mode, index 0 - matches estimated_time_seconds). Filament comes
+        // Per-role TIME comes from print_statistics.modes[0].roles_times, which this fork's
+        // TimeMachine already fills (seconds, accel-limited machine time). Do NOT sum
+        // MoveVertex::time instead: that field is not populated on the preview move list in
+        // this fork, and summing it returned ~1.1e11 s for a single role. Filament comes
         // from used_filaments_per_role; flow is the COMMANDED volumetric rate
         // (feedrate * mm3_per_mm), the right basis for detecting flow-ceiling clamping.
         // Role keys are STABLE Orca config-feature tokens (NOT localized role_to_string)
@@ -1039,19 +1041,35 @@ static void current_plate_slice_stats(nlohmann::json &stats, nlohmann::json &war
                 default:                         return nullptr; // erNone / erCount
             }
         };
-        struct RoleAgg { double time_s = 0.0, max_flow = 0.0, sum_ft = 0.0; };
+        struct RoleAgg { double time_s = 0.0, max_flow = 0.0, sum_ft = 0.0, sum_t = 0.0; };
         // erCount is a runtime value (ERCount), so this must not be a C array.
         std::vector<RoleAgg> agg(erCount);
+
+        // 1) Authoritative per-role seconds from the TimeMachine (already accel-limited).
+        if (!res->print_statistics.modes.empty()) {
+            for (const auto &rt : res->print_statistics.modes.front().roles_times) {
+                const int r = (int) rt.first;
+                if (r > 0 && r < erCount)
+                    agg[r].time_s += (double) rt.second;
+            }
+        }
+
+        // 2) Commanded flow stats straight from the moves. A move's own time is derived from
+        //    its length and commanded feedrate - never from MoveVertex::time.
+        Vec3f prev_pos = Vec3f::Zero();
+        bool  have_prev = false;
         for (const auto &mv : res->moves) {
+            const Vec3f pos = mv.position;
+            const double seg = have_prev ? (double) (pos - prev_pos).norm() : 0.0;
+            prev_pos  = pos;
+            have_prev = true;
             if (mv.type != EMoveType::Extrude) continue;
             int r = (int) mv.extrusion_role;
             if (r <= 0 || r >= erCount) continue;
-            // MoveVertex::time is a plain float in this fork (2.5 turned it into an
-            // array indexed by extrusion phase).
-            double t = mv.time;
             double vr = mv.volumetric_rate(); // feedrate * mm3_per_mm
-            agg[r].time_s += t;
+            double t  = mv.feedrate > 0.0f ? seg / (double) mv.feedrate : 0.0;
             agg[r].sum_ft += vr * t;
+            agg[r].sum_t  += t;
             if (vr > agg[r].max_flow) agg[r].max_flow = vr;
         }
         double total_time = res->print_statistics.modes.empty() ? 0.0
@@ -1069,7 +1087,7 @@ static void current_plate_slice_stats(nlohmann::json &stats, nlohmann::json &war
                 {"time_s", agg[r].time_s},
                 {"time_pct", total_time > 0.0 ? 100.0 * agg[r].time_s / total_time : 0.0},
                 {"flow_mm3_s", {{"max", agg[r].max_flow},
-                                {"mean", agg[r].time_s > 0.0 ? agg[r].sum_ft / agg[r].time_s : 0.0}}}
+                                {"mean", agg[r].sum_t > 0.0 ? agg[r].sum_ft / agg[r].sum_t : 0.0}}}
             };
             if (has_fil) {
                 // used_filaments_per_role.first is METERS (GUI convention); emit mm to
