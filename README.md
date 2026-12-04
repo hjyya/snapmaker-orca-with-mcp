@@ -1,16 +1,28 @@
-# Snapmaker Orca MCP 版
+# Snapmaker Orca with MCP
 
-> 在 **Snapmaker Orca 2.4.2** 里原生内置上游 OrcaSlicer 的 MCP Remote API，让 AI Agent 直接读场景、改参数、切片、取 G-code 和渲染预览图，不必再靠截图和手工点击。
+> **Snapmaker Orca 2.4.2 的二次开发版**：原生内置 [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) `v2.4.2-mcp.15` 分支的 MCP Remote API，让 AI Agent 直接读场景、改参数、切片、取 G-code 和渲染预览图，不必再靠截图和手工点击。
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE.txt)
-[![Version](https://img.shields.io/badge/version-2.4.2--mcp.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.4.2--mcp.2-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey.svg)](README.md)
 
-[English README](README.en.md) · [上游 OrcaSlicer README](docs/README.upstream.md) · [Remote API 说明](docs/REMOTE-API.md)
+[English README](README.en.md) · [上游 OrcaSlicer README](docs/README.upstream.md) · [Remote API 说明](docs/REMOTE-API.md) · [下载安装包 / Releases](https://github.com/hjyya/snapmaker-orca-with-mcp/releases)
+
+## 上游来源（重要）
+
+本项目涉及三个上游，请勿混淆：
+
+| 上游 | 角色 | 地址 |
+|---|---|---|
+| [OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) | OrcaSlicer 主仓库（Snapmaker Orca 的更上游） | https://github.com/OrcaSlicer/OrcaSlicer |
+| [Snapmaker/OrcaSlicer](https://github.com/Snapmaker/OrcaSlicer) | 本项目的直接基线：Snapmaker Orca 2.4.2 | https://github.com/Snapmaker/OrcaSlicer |
+| [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) | **MCP Remote API 的来源**：`v2.4.2-mcp.15` 分支 | https://github.com/MaxEllis/OrcaSlicer |
+
+MCP 客户端连接器是独立组件 [MaxEllis/orcaslicer-mcp](https://github.com/MaxEllis/orcaslicer-mcp)（PyPI 包名 `orcaslicer-mcp`），**不包含在本仓库中**；本仓库只提供服务端。详见 [NOTICE.md](NOTICE.md)。
 
 ## 为什么做这个
 
-Snapmaker Orca 是 OrcaSlicer 的一个分支。它本身没有 Remote API，也没有插件系统；而上游已有带 MCP 的 OrcaSlicer（`v2.4.2-mcp.15`），但源码直接搬过来编译不过——两个分支的 API 已经产生漂移。结果是：想让 Agent 驱动切片，只能靠屏幕截图加人工操作，或者用脆弱的外部脚本去模拟点击。
+Snapmaker Orca 是 [OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 的分支（经 [Snapmaker/OrcaSlicer](https://github.com/Snapmaker/OrcaSlicer)）。它本身没有 Remote API，也没有插件系统；而 [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) 的 `v2.4.2-mcp.15` 分支已经带 Remote API，但源码直接搬过来编译不过——两个分支的 C++ API 已经产生漂移。结果是：想让 Agent 驱动切片，只能靠屏幕截图加人工操作，或者用脆弱的外部脚本去模拟点击。
 
 本项目把上游那套 Remote API **移植进 Snapmaker Orca 的 GUI 进程**，以 HTTP/WebSocket 服务形式内置，而不是做成插件：
 
@@ -113,4 +125,4 @@ curl -H "X-Api-Token: $TOKEN" http://127.0.0.1:13130/api/v1/slice/status
 
 ## 致谢
 
-感谢 [Snapmaker](https://www.snapmaker.com/) 与 [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) 团队，以及上游 MCP 分支 [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer)（`v2.4.2-mcp.15`）提供的 Remote API 实现。详见 [NOTICE.md](NOTICE.md)。
+感谢 [Snapmaker](https://www.snapmaker.com/)、[OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 团队，以及 [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) `v2.4.2-mcp.15` 分支提供的 Remote API 实现和 [MaxEllis/orcaslicer-mcp](https://github.com/MaxEllis/orcaslicer-mcp) 提供的 MCP 连接器。详见 [NOTICE.md](NOTICE.md)。

@@ -1,16 +1,28 @@
 # Snapmaker Orca with MCP
 
-> A secondary development of **Snapmaker Orca 2.4.2** with the upstream OrcaSlicer MCP Remote API built in. AI agents can inspect the plate, change settings, slice, download G-code and render previews directly — no screenshots or manual clicking required.
+> A downstream fork of **Snapmaker Orca 2.4.2** with the Remote API from [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) `v2.4.2-mcp.15` built in. AI agents can inspect the plate, change settings, slice, download G-code and render previews directly — no screenshots or manual clicking required.
 
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE.txt)
-[![Version](https://img.shields.io/badge/version-2.4.2--mcp.1-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-2.4.2--mcp.2-green.svg)](CHANGELOG.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey.svg)](README.en.md)
 
-[中文 README](README.md) · [Upstream README](docs/README.upstream.md) · [Remote API guide](docs/REMOTE-API.md)
+[中文 README](README.md) · [Upstream README](docs/README.upstream.md) · [Remote API guide](docs/REMOTE-API.md) · [Download installer / Releases](https://github.com/hjyya/snapmaker-orca-with-mcp/releases)
+
+## Upstream projects (important)
+
+Three different upstreams are involved. Please do not confuse them:
+
+| Upstream | Role | Source |
+|---|---|---|
+| [OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) | Main OrcaSlicer repository, ancestor of Snapmaker Orca | https://github.com/OrcaSlicer/OrcaSlicer |
+| [Snapmaker/OrcaSlicer](https://github.com/Snapmaker/OrcaSlicer) | Direct baseline of this fork: Snapmaker Orca 2.4.2 | https://github.com/Snapmaker/OrcaSlicer |
+| [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) | **Source of the MCP Remote API**: branch `v2.4.2-mcp.15` | https://github.com/MaxEllis/OrcaSlicer |
+
+The MCP client connector is a separate project, [MaxEllis/orcaslicer-mcp](https://github.com/MaxEllis/orcaslicer-mcp) (PyPI package `orcaslicer-mcp`). It is **not bundled in this repository** — this repo only ships the server side. See [NOTICE.md](NOTICE.md).
 
 ## Why this fork exists
 
-Snapmaker Orca is a fork of OrcaSlicer, but it ships with neither a Remote API nor a plugin system. An MCP-enabled upstream build exists (`v2.4.2-mcp.15`), yet its source cannot be dropped into Snapmaker Orca: the two forks have drifted apart at the C++ API level. The practical consequence is that agents can only drive the slicer through screenshots and fragile UI automation.
+Snapmaker Orca is a fork of [OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) via [Snapmaker/OrcaSlicer](https://github.com/Snapmaker/OrcaSlicer), but it ships with neither a Remote API nor a plugin system. [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) `v2.4.2-mcp.15` already has a Remote API, yet its source cannot be dropped into Snapmaker Orca: the two forks have drifted apart at the C++ API level. The practical consequence is that agents can only drive the slicer through screenshots and fragile UI automation.
 
 This project ports that Remote API **into the Snapmaker Orca GUI process** as an embedded HTTP/WebSocket server — not as a plugin:
 
@@ -113,4 +125,4 @@ This project is a derivative of Snapmaker Orca 2.4.2 and keeps its upstream **GN
 
 ## Credits
 
-Thanks to [Snapmaker](https://www.snapmaker.com/), the [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) team, and the upstream MCP branch [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) (`v2.4.2-mcp.15`) for the Remote API implementation. See [NOTICE.md](NOTICE.md).
+Thanks to [Snapmaker](https://www.snapmaker.com/), the [OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) team, [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer) `v2.4.2-mcp.15` for the Remote API implementation, and [MaxEllis/orcaslicer-mcp](https://github.com/MaxEllis/orcaslicer-mcp) for the MCP connector. See [NOTICE.md](NOTICE.md).

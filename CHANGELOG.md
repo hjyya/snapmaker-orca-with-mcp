@@ -2,6 +2,14 @@
 
 All notable changes to this fork are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [2.4.2-mcp.2] - 2026-12-04
+
+### Changed
+
+- Repository renamed from `snapmaker-orca-mcp` to `snapmaker-orca-with-mcp`.
+- Both READMEs and `NOTICE.md` now explicitly credit the three upstreams: `OrcaSlicer/OrcaSlicer`, `Snapmaker/OrcaSlicer`, and the MCP source `MaxEllis/OrcaSlicer` branch `v2.4.2-mcp.15`. The separate MCP client `MaxEllis/orcaslicer-mcp` is declared as an external component.
+- Rebuilt the Windows NSIS installer from the current sources so the published binary contains the per-role slice-time fix, and attached it to the GitHub Release.
+
 ## [2.4.2-mcp.1] - 2026-12-02
 
 ### Added
@@ -24,4 +32,5 @@ All notable changes to this fork are documented here. The format follows [Keep a
 
 - Elegoo printer-slot endpoints are explicit stubs returning `{"supported": false}`, since those features do not exist in this fork.
 
-[2.4.2-mcp.1]: https://github.com/hjyya/snapmaker-orca-mcp/releases/tag/v2.4.2-mcp.1
+[2.4.2-mcp.2]: https://github.com/hjyya/snapmaker-orca-with-mcp/releases/tag/v2.4.2-mcp.2
+[2.4.2-mcp.1]: https://github.com/hjyya/snapmaker-orca-with-mcp/releases/tag/v2.4.2-mcp.1
