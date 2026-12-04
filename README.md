@@ -1,120 +1,116 @@
+# Snapmaker Orca MCP 版
 
-<h1> <p "font-size:200px;"> Snapmaker Orca</p> </h1>
+> 在 **Snapmaker Orca 2.4.2** 里原生内置上游 OrcaSlicer 的 MCP Remote API，让 AI Agent 直接读场景、改参数、切片、取 G-code 和渲染预览图，不必再靠截图和手工点击。
 
-[![Build all](https://github.com/Snapmaker/OrcaSlicer/actions/workflows/build_all.yml/badge.svg?branch=main)](https://github.com/Snapmaker/OrcaSlicer/actions/workflows/build_all.yml)
-<br>Snapmaker Orca is an open source slicer for FDM printers based on OrcaSlicer.
- 
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE.txt)
+[![Version](https://img.shields.io/badge/version-2.4.2--mcp.1-green.svg)](CHANGELOG.md)
+[![Platform](https://img.shields.io/badge/platform-Windows%20x64-lightgrey.svg)](README.md)
 
+[English README](README.en.md) · [上游 OrcaSlicer README](docs/README.upstream.md) · [Remote API 说明](docs/REMOTE-API.md)
 
-# Download
+## 为什么做这个
 
-### Stable Release
-📥 **[Download the Latest Stable Release](https://github.com/Snapmaker/OrcaSlicer/releases/latest)**  
-Visit our GitHub Releases page for the latest stable version of Snapmaker Slicer, recommended for most users.
+Snapmaker Orca 是 OrcaSlicer 的一个分支。它本身没有 Remote API，也没有插件系统；而上游已有带 MCP 的 OrcaSlicer（`v2.4.2-mcp.15`），但源码直接搬过来编译不过——两个分支的 API 已经产生漂移。结果是：想让 Agent 驱动切片，只能靠屏幕截图加人工操作，或者用脆弱的外部脚本去模拟点击。
 
-# How to install
-**Windows**: 
-1.  Download the installer for your preferred version from the [releases page](https://github.com/Snapmaker/OrcaSlicer/releases).
-    - *For convenience there is also a portable build available.*
-    - *If you have troubles to run the build, you might need to install following runtimes:*
-      - [MicrosoftEdgeWebView2RuntimeInstallerX64](https://github.com/SoftFever/OrcaSlicer/releases/download/v1.0.10-sf2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe)
-          - [Details of this runtime](https://aka.ms/webview2)
-          - [Alternative Download Link Hosted by Microsoft](https://go.microsoft.com/fwlink/p/?LinkId=2124703)
-      - [vcredist2019_x64](https://github.com/SoftFever/OrcaSlicer/releases/download/v1.0.10-sf2/vcredist2019_x64.exe)
-          -  [Alternative Download Link Hosted by Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-          -  This file may already be available on your computer if you've installed visual studio.  Check the following location: `%VCINSTALLDIR%Redist\MSVC\v142`
+本项目把上游那套 Remote API **移植进 Snapmaker Orca 的 GUI 进程**，以 HTTP/WebSocket 服务形式内置，而不是做成插件：
 
-**Mac**:
-1. Download the DMG for your computer: `arm64` version for Apple Silicon and `x86_64` for Intel CPU.  
-2. Drag Snapmaker_Orca.app to Application folder. 
-3. *If you want to run a build from a PR, you also need to follow the instructions below:*  
-    <details quarantine>
-    - Option 1 (You only need to do this once. After that the app can be opened normally.):
-      - Step 1: Hold _cmd_ and right click the app, from the context menu choose **Open**.
-      - Step 2: A warning window will pop up, click _Open_  
-      
-    - Option 2:  
-      Execute this command in terminal: `xattr -dr com.apple.quarantine /Applications/Snapmaker_Orca.app`
-      ```console
-          softfever@mac:~$ xattr -dr com.apple.quarantine /Applications/Snapmaker_Orca.app
-      ```
-    - Option 3:  
-        - Step 1: open the app, a warning window will pop up  
-            ![image](./SoftFever_doc/mac_cant_open.png)  
-        - Step 2: in `System Settings` -> `Privacy & Security`, click `Open Anyway`:  
-            ![image](./SoftFever_doc/mac_security_setting.png)  
-    </details>
-    
-**Linux (Ubuntu)**:
- 1. If you run into trouble executing it, try this command in the terminal:  
-    `chmod +x /path_to_appimage/Snapmaker_Orca_Linux.AppImage`
-    
-# How to compile
-- Windows 64-bit  
-  - Tools needed: Visual Studio 2019, Cmake, git, git-lfs, Strawberry Perl.
-      - You will require cmake version 3.14 or later, which is available [on their website](https://cmake.org/download/).
-      - Strawberry Perl is [available on their GitHub repository](https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/).
-  - Run `build_release.bat` in `x64 Native Tools Command Prompt for VS 2019`
-  - Note: Don't forget to run `git lfs pull` after cloning the repository to download tools on Windows
+- `RemoteAPIServer.cpp/.hpp` 与上游逐字节一致，协议行为不漂移；
+- 适配了本分支的 API 差异：`libslic3r_version.h`、`Camera::ViewAngleType`、`Tab::select_preset`、`Plater::reload_print`、`MoveVertex::time`、挤出机数量推断等；
+- 增加自动发现文件，解决本 fork 的数据目录叫 `Snapmaker_Orca`、而连接器只找 `OrcaSlicer` 导致零配置发现失败的问题；
+- 修复了 `gettext` 的 `msgfmt` 查找，否则界面只剩英文，中文无法选择；
+- 离屏渲染补上 `emission_factor`，使 `/plate/render` 返回真实预览图而不是纯黑。
 
-- Mac 64-bit  
-  - Tools needed: Xcode, Cmake, git, gettext, libtool, automake, autoconf, texinfo
-      - You can install most of them by running `brew install cmake gettext libtool automake autoconf texinfo`
-  - run `build_release_macos.sh`
-  - To build and debug in Xcode:
-      - run `Xcode.app`
-      - open ``build_`arch`/Snapmaker_Orca.Xcodeproj``
-      - menu bar: Product => Scheme => Snapmaker_Orca
-      - menu bar: Product => Scheme => Edit Scheme...
-          - Run => Info tab => Build Configuration: `RelWithDebInfo`
-          - Run => Options tab => Document Versions: uncheck `Allow debugging when browsing versions`
-      - menu bar: Product => Run
+## 特性
 
-- Ubuntu 
-  - Dependencies **Will be auto-installed with the shell script**: `libmspack-dev libgstreamerd-3-dev libsecret-1-dev libwebkit2gtk-4.0-dev libosmesa6-dev libssl-dev libcurl4-openssl-dev eglexternalplatform-dev libudev-dev libdbus-1-dev extra-cmake-modules libgtk2.0-dev libglew-dev libudev-dev libdbus-1-dev cmake git texinfo`
-  - run 'sudo ./BuildLinux.sh -u'
-  - run './BuildLinux.sh -dsir'
+- **原生内置，无需插件**：GUI 进程内嵌 Boost.Beast HTTP/WebSocket 服务，默认监听 `127.0.0.1:13130`。
+- **覆盖切片全流程**：29 条 `/api/v1/*` 路由，包含状态、配置、模型、对象变换、排布、切片、G-code、工程文件和渲染图。
+- **零配置自动发现**：运行时写 `connection.json`，官方 `orcaslicer-mcp` 连接器可直接找到地址与 token。
+- **事件推送**：`/api/v1/events` WebSocket 主动推送切片进度与配置变更，无需轮询。
+- **中文界面可用**：随源码构建出 20 个语言包，中文不再是空目录。
+- **安全默认值**：仅绑定本地回环，危险操作（脚本/G-code 编辑、删除工程文件、局域网访问）默认关闭。
 
+## 安装
 
-# Note: 
-If you're running Klipper, it's recommended to add the following configuration to your `printer.cfg` file.
-```
-# Enable object exclusion
-[exclude_object]
+前置条件：Windows x64、CMake、Ninja、Visual Studio Build Tools 2026（MSVC 14.44）、Windows SDK 10.0.26100、Python 3。
 
-# Enable arcs support
-[gcode_arcs]
-resolution: 0.1
+```bash
+# 1. 配置 MSVC 环境（路径按本机实际位置调整，可用 MSVC_ROOT_U / SDK_ROOT_W 等环境变量覆盖）
+source toolchain/msvc_env.sh
+
+# 2. 构建第三方依赖（约 60 个库）
+cd deps/build && cmake . && ninja deps
+
+# 3. 配置并编译主工程
+cd ../build
+cmake .. -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DBBL_RELEASE_TO_PUBLIC=1 -DSLIC3R_SENTRY=OFF \
+  -DCMAKE_PREFIX_PATH=<deps>/build/OrcaSlicer_dep/usr/local \
+  -DWIN10SDK_PATH="C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0"
+ninja
 ```
 
+产物：`build/src/snapmaker-orca.exe`。不要设置 `CMAKE_GENERATOR_INSTANCE`，它会通过 ExternalProject 污染所有子工程。
 
-## Some background
-Snapmaker Orca is originally forked from Snapmaker_Orca.
+生成安装包：`bash toolchain/make_installer.sh`（需自备 NSIS 3.10 放到 `toolchain/nsis/nsis-3.10`）。
 
-Snapmaker_Orca is originally forked from Bambu Studio, it was previously known as BambuStudio-SoftFever.
-Bambu Studio is forked from [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) by Prusa Research, which is from [Slic3r](https://github.com/Slic3r/Slic3r) by Alessandro Ranellucci and the RepRap community. 
-Orca Slicer incorporates a lot of features from SuperSlicer by @supermerill
-Orca Slicer's logo is designed by community member Justin Levine(@freejstnalxndr)  
+## 快速开始
 
+1. 启动 `snapmaker-orca.exe`，在 **偏好设置 → Remote API (MCP)** 勾选 **Enable Remote API**。
+2. 同一台机器上，在 Agent 的 MCP 配置里加入：
 
-# License
-Snapmaker Orca is licensed under the GNU Affero General Public License, version 3. Snapmaker_Orca is based on Orca Slicer by SoftFever
+```json
+{
+  "mcpServers": {
+    "orcaslicer": {
+      "command": "uvx",
+      "args": ["orcaslicer-mcp"]
+    }
+  }
+}
+```
 
-Orca Slicer is licensed under the GNU Affero General Public License, version 3. Orca Slicer is based on Bambu Studio by BambuLab.
+3. 新开一个会话，让 Agent 调用 `get_status`。返回 `app: "Snapmaker Orca"` 即接通。
 
-Bambu Studio is licensed under the GNU Affero General Public License, version 3. Bambu Studio is based on PrusaSlicer by PrusaResearch.
+跨机器使用时，还需勾选 **Allow LAN access**、放行 TCP 13130 防火墙，并显式设置 `ORCA_API_URL` 与 `ORCA_API_TOKEN`（详见 [Remote API 说明](docs/REMOTE-API.md)）。
 
-PrusaSlicer is licensed under the GNU Affero General Public License, version 3. PrusaSlicer is owned by Prusa Research. PrusaSlicer is originally based on Slic3r by Alessandro Ranellucci.
+## 使用示例
 
-Slic3r is licensed under the GNU Affero General Public License, version 3. Slic3r was created by Alessandro Ranellucci with the help of many other contributors.
+```bash
+# token 在偏好设置页可见；同机也可从 connection.json 读取
+curl -H "X-Api-Token: $TOKEN" http://127.0.0.1:13130/api/v1/status
 
-The GNU Affero General Public License, version 3 ensures that if you use any part of this software in any way (even behind a web server), your software must be released under the same license.
+# 改参数 → 切片 → 读结果
+curl -X PUT -H "X-Api-Token: $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"support_on_build_plate_only":"0"}' http://127.0.0.1:13130/api/v1/config
+curl -X POST -H "X-Api-Token: $TOKEN" http://127.0.0.1:13130/api/v1/slice
+curl -H "X-Api-Token: $TOKEN" http://127.0.0.1:13130/api/v1/slice/status
+```
 
-Orca Slicer includes a pressure advance calibration pattern test adapted from Andrew Ellis' generator, which is licensed under GNU General Public License, version 3. Ellis' generator is itself adapted from a generator developed by Sineos for Marlin, which is licensed under GNU General Public License, version 3.
+典型 Agent 说法：「加载这个模型，用 0.2mm 层高切一下，告诉我用了多少料、多长时间，并渲染一张预览图。」
 
-The Bambu networking plugin is based on non-free libraries from BambuLab. It is optional to the Orca Slicer and provides extended functionalities for Bambulab printer users.
+## 已知边界
 
-# Feedback & Contribution
-We greatly value feedback and contributions from our users. Your feedback will help us to further develop Snapmaker Orca for our community.
-- To submit a bug or feature request, file an issue in GitHub Issues or email us at support@snapmaker.com.
-- To contribute some code, make sure you have read and followed our guidelines for contributing.
+- 服务端是明文 HTTP，局域网模式下 token 是唯一防线；用完建议点 Regenerate。
+- Elegoo printer-slot 相关接口在此分支返回 `{"supported": false}`。
+- 安装包未做代码签名，首次运行会被 SmartScreen 提示。
+- `toolchain/msvc_env.sh` 的默认值来自本机，换机器时用环境变量覆盖。
+
+## 文档
+
+- [Remote API 与 MCP 接入说明](docs/REMOTE-API.md)
+- [变更记录](CHANGELOG.md)
+- [贡献指南](CONTRIBUTING.md)
+- [安全策略](SECURITY.md)
+- [致谢与上游来源](NOTICE.md)
+
+## 贡献
+
+欢迎 Issue 与 Pull Request，请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。提交采用约定式提交（`feat:` / `fix:` / `docs:` / `chore:`）。
+
+## 许可证
+
+本项目是 Snapmaker Orca 2.4.2 的衍生作品，沿用上游的 **GNU Affero General Public License v3.0**，详见 [LICENSE.txt](LICENSE.txt)。
+
+## 致谢
+
+感谢 [Snapmaker](https://www.snapmaker.com/) 与 [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) 团队，以及上游 MCP 分支 [MaxEllis/OrcaSlicer](https://github.com/MaxEllis/OrcaSlicer)（`v2.4.2-mcp.15`）提供的 Remote API 实现。详见 [NOTICE.md](NOTICE.md)。
