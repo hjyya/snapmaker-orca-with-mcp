@@ -21,16 +21,22 @@ NSIS_DIR="$ROOT/toolchain/nsis/nsis-3.10"
 WANT_ZIP="${1:-}"
 
 [ -x "$NSIS_DIR/makensis.exe" ] || { echo "缺少 makensis: $NSIS_DIR/makensis.exe" >&2; exit 1; }
-[ -f "$BUILD/snapmaker-orca.exe" ] || { echo "还没编译: $BUILD/snapmaker-orca.exe" >&2; exit 1; }
+[ -f "$BUILD/src/snapmaker-orca.exe" ] || { echo "还没编译: $BUILD/src/snapmaker-orca.exe" >&2; exit 1; }
 
 export PATH="$NSIS_DIR:$PATH"
 export NSISDIR="$NSIS_DIR"
 
 echo "==> [1/3] 准备 connect bundle（缓存命中则秒过）"
-python "$SRC/scripts/packaging/stage_connect_bundle.py" \
-    --lock "$SRC/.github/connect-bundle.lock.json" \
-    --platform windows-x64 \
-    --resources-dir "$SRC/resources"
+# Set SKIP_CONNECT_BUNDLE=1 when resources/ is already staged (e.g. the staging
+# script would delete and re-create hundreds of files in a protected workspace).
+if [ "${SKIP_CONNECT_BUNDLE:-0}" = "1" ]; then
+    echo "SKIP_CONNECT_BUNDLE=1: using already staged resources/"
+else
+    python "$SRC/scripts/packaging/stage_connect_bundle.py" \
+        --lock "$SRC/.github/connect-bundle.lock.json" \
+        --platform windows-x64 \
+        --resources-dir "$SRC/resources"
+fi
 
 echo "==> [2/3] 刷新暂存目录 build/Snapmaker_Orca"
 cd "$BUILD"
